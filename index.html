@@ -914,8 +914,8 @@
             const isPreviewMode = urlParams.has('preview');
 
             if (isPreviewMode) {
-                // Direkt-Vorschau aus dem Editor ("📱 Handy-Spiel testen"):
-                // Nimmt 1:1 den aktuellen Editor-Zustand und lässt ihn NICHT von alten Supabase-Daten überschreiben!
+                // Direkt-Vorschau aus dem lokalen Editor ("📱 Handy-Spiel testen"):
+                // Funktioniert auch über file:// in allen Browsern (via postMessage, window.opener & localStorage)!
                 let appliedOpener = false;
                 try {
                     if (window.opener && window.opener.__EDITOR_LIVE_STATE__) {
@@ -926,7 +926,24 @@
                         }
                         appliedOpener = true;
                     }
-                } catch (e) { console.warn('Opener preview sync:', e); }
+                } catch (e) { /* Auf file:// greift gleich postMessage oder localStorage */ }
+
+                if (!appliedOpener && window.opener) {
+                    appliedOpener = await new Promise((resolve) => {
+                        const timer = setTimeout(() => resolve(false), 180);
+                        const handler = (ev) => {
+                            if (ev.data && ev.data.type === 'VAULT16_PREVIEW_DATA') {
+                                clearTimeout(timer);
+                                window.removeEventListener('message', handler);
+                                if (ev.data.config) CONFIG = Object.assign({}, CONFIG, ev.data.config);
+                                if (Array.isArray(ev.data.tasks) && ev.data.tasks.length > 0) ALL_POOL_TASKS = ev.data.tasks;
+                                resolve(true);
+                            }
+                        };
+                        window.addEventListener('message', handler);
+                        try { window.opener.postMessage({ type: 'VAULT16_REQUEST_PREVIEW' }, '*'); } catch (err) { clearTimeout(timer); resolve(false); }
+                    });
+                }
 
                 if (!appliedOpener) {
                     try {
